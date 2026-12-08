@@ -2129,6 +2129,7 @@ fn test_cli_batch_mode_parse_format_and_sqlite_execution() {
         "SELECT id, name FROM users".to_string(),
         "--format".to_string(),
         "csv".to_string(),
+        "--no-header".to_string(),
     ])
     .unwrap();
     assert_eq!(
@@ -2138,6 +2139,7 @@ fn test_cli_batch_mode_parse_format_and_sqlite_execution() {
             query: Some("SELECT id, name FROM users".to_string()),
             file: None,
             format: OutputFormat::Csv,
+            no_header: true,
         }
     );
 
@@ -2173,17 +2175,24 @@ fn test_cli_batch_mode_parse_format_and_sqlite_execution() {
             .await
             .unwrap();
 
-        let table_out = format_query_result(&res, OutputFormat::Table).unwrap();
+        let table_out = format_query_result(&res, OutputFormat::Table, false).unwrap();
         assert!(table_out.contains("id | name"));
         assert!(table_out.contains("Alice"));
+        let table_no_hdr = format_query_result(&res, OutputFormat::Table, true).unwrap();
+        assert!(!table_no_hdr.contains("id | name"));
+        assert!(table_no_hdr.contains("Alice"));
 
-        let csv_out = format_query_result(&res, OutputFormat::Csv).unwrap();
+        let csv_out = format_query_result(&res, OutputFormat::Csv, false).unwrap();
         assert_eq!(csv_out, "id,name\n1,Alice\n2,Bob\n");
+        let csv_no_hdr = format_query_result(&res, OutputFormat::Csv, true).unwrap();
+        assert_eq!(csv_no_hdr, "1,Alice\n2,Bob\n");
 
-        let tsv_out = format_query_result(&res, OutputFormat::Tsv).unwrap();
+        let tsv_out = format_query_result(&res, OutputFormat::Tsv, false).unwrap();
         assert_eq!(tsv_out, "id\tname\n1\tAlice\n2\tBob\n");
+        let tsv_no_hdr = format_query_result(&res, OutputFormat::Tsv, true).unwrap();
+        assert_eq!(tsv_no_hdr, "1\tAlice\n2\tBob\n");
 
-        let json_out = format_query_result(&res, OutputFormat::Json).unwrap();
+        let json_out = format_query_result(&res, OutputFormat::Json, false).unwrap();
         assert!(json_out.contains("\"name\": \"Alice\""));
 
         // Read-Only 연결에서 DELETE 실행 시 차단 검증
@@ -2193,6 +2202,7 @@ fn test_cli_batch_mode_parse_format_and_sqlite_execution() {
                 query: Some("DELETE FROM users".to_string()),
                 file: None,
                 format: OutputFormat::Table,
+                no_header: false,
             },
             &store,
         )

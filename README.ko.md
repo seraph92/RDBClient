@@ -103,9 +103,8 @@ cargo run --release -- -c prod-analytics -q "SELECT id, name FROM users" --forma
 
 ### 셸 스크립트에서 `tsv` 출력 활용하기
 ```bash
-# `tail -n +2`로 헤더 행을 건너뛴 뒤 탭(\t) 구분으로 컬럼을 읽어 처리
-rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format tsv \
-  | tail -n +2 \
+# `--no-header`(`-N`)로 헤더 행을 생략한 뒤 탭(\t) 구분으로 컬럼을 읽어 처리
+rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format tsv --no-header \
   | while IFS=$'\t' read -r id name; do
       echo "User #$id: $name"
     done

@@ -38,6 +38,7 @@ pub enum CliAction {
         query: Option<String>,
         file: Option<String>,
         format: OutputFormat,
+        no_header: bool,
     },
 }
 
@@ -51,12 +52,14 @@ where
     let mut query: Option<String> = None;
     let mut file: Option<String> = None;
     let mut format = OutputFormat::Table;
+    let mut no_header = false;
 
     while let Some(arg) = it.next() {
         match arg.as_str() {
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
             "-l" | "--list-connections" => list_connections = true,
+            "--no-header" | "-N" => no_header = true,
             "-c" | "--connection" => {
                 let val = it
                     .next()
@@ -98,6 +101,7 @@ where
         query,
         file,
         format,
+        no_header,
     })
 }
 
@@ -117,6 +121,7 @@ pub fn help_text() -> &'static str {
         "  -q, --query <SQL>                  SQL query to execute\n",
         "  -f, --file <PATH>                  Path to .sql file to execute\n",
         "      --format <FORMAT>              Output format: table (default), csv, json, tsv\n",
+        "  -N, --no-header                    Omit column header row (table, csv, tsv)\n",
         "  -h, --help                         Print help\n",
         "  -V, --version                      Print version\n"
     )
@@ -184,7 +189,11 @@ pub fn format_connections_list(profiles: &[ConnectionProfile]) -> String {
     out
 }
 
-pub fn format_query_result(res: &QueryResult, format: OutputFormat) -> Result<String> {
+pub fn format_query_result(
+    res: &QueryResult,
+    format: OutputFormat,
+    no_header: bool,
+) -> Result<String> {
     if !res.is_select {
         return match format {
             OutputFormat::Json => {
@@ -204,7 +213,9 @@ pub fn format_query_result(res: &QueryResult, format: OutputFormat) -> Result<St
     match format {
         OutputFormat::Csv => {
             let mut wtr = csv::Writer::from_writer(Vec::new());
-            wtr.write_record(&res.columns)?;
+            if !no_header {
+                wtr.write_record(&res.columns)?;
+            }
             for row in &res.rows {
                 wtr.write_record(row)?;
             }
@@ -213,8 +224,10 @@ pub fn format_query_result(res: &QueryResult, format: OutputFormat) -> Result<St
         }
         OutputFormat::Tsv => {
             let mut out = String::new();
-            out.push_str(&res.columns.join("\t"));
-            out.push('\n');
+            if !no_header {
+                out.push_str(&res.columns.join("\t"));
+                out.push('\n');
+            }
             for row in &res.rows {
                 out.push_str(&row.join("\t"));
                 out.push('\n');
@@ -261,9 +274,11 @@ pub fn format_query_result(res: &QueryResult, format: OutputFormat) -> Result<St
                     .collect();
                 format!(" {} \n", parts.join(" | "))
             };
-            out.push_str(&format_row(&res.columns, &widths));
-            let sep: Vec<String> = widths.iter().map(|&w| "-".repeat(w)).collect();
-            out.push_str(&format!("-{}-\n", sep.join("-+-")));
+            if !no_header {
+                out.push_str(&format_row(&res.columns, &widths));
+                let sep: Vec<String> = widths.iter().map(|&w| "-".repeat(w)).collect();
+                out.push_str(&format!("-{}-\n", sep.join("-+-")));
+            }
             for row in &res.rows {
                 out.push_str(&format_row(row, &widths));
             }
@@ -295,6 +310,7 @@ pub async fn run_cli_with_store(action: CliAction, store: &ConfigStore) -> Resul
             query,
             file,
             format,
+            no_header,
         } => {
             let sql = match (query, file) {
                 (Some(q), _) => q,
@@ -339,7 +355,7 @@ pub async fn run_cli_with_store(action: CliAction, store: &ConfigStore) -> Resul
 
             let driver = connect_driver(&effective).await?;
             let result = driver.execute_query(sql_trimmed).await?;
-            let rendered = format_query_result(&result, format)?;
+            let rendered = format_query_result(&result, format, no_header)?;
             stdout.write_all(rendered.as_bytes())?;
             stdout.flush()?;
             Ok(())

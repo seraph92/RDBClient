@@ -103,9 +103,8 @@ cargo run --release -- -c prod-analytics -q "SELECT id, name FROM users" --forma
 
 ### Using `tsv` Output in Shell Scripts
 ```bash
-# Skip the header line with `tail -n +2` and parse tab-separated columns in bash/zsh
-rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format tsv \
-  | tail -n +2 \
+# Omit the header row with `--no-header` (`-N`) and parse tab-separated columns in bash/zsh
+rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format tsv --no-header \
   | while IFS=$'\t' read -r id name; do
       echo "User #$id: $name"
     done
