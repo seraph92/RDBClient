@@ -1,6 +1,9 @@
 // 연결 프로파일, 에디터 설정(VIM/TEXT), 쿼리 히스토리를 파일로 저장하고 불러오는 설정 모듈
 
+use aes_gcm::aead::{Aead, KeyInit, OsRng};
+use aes_gcm::{AeadCore, Aes256Gcm, Nonce};
 use anyhow::{anyhow, Context, Result};
+use sha2::{Digest, Sha256};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::fs;
@@ -1063,18 +1066,29 @@ impl ConfigStore {
         }
         let raw = fs::read_to_string(&path)
             .with_context(|| format!("연결 설정 파일 읽기 실패: {}", path.display()))?;
-        let parsed: ConnectionsFile = toml::from_str(&raw)
+        let mut parsed: ConnectionsFile = toml::from_str(&raw)
             .with_context(|| format!("연결 설정 파일 파싱 실패: {}", path.display()))?;
+        let key = derive_local_key(&self.base_dir);
+        for p in &mut parsed.connections {
+            if !p.password.is_empty() {
+                p.password = decrypt_password(&p.password, &key);
+            }
+        }
         Ok(parsed.connections)
     }
 
     pub fn save_connections(&self, profiles: &[ConnectionProfile]) -> Result<()> {
+        let key = derive_local_key(&self.base_dir);
         let sanitized: Vec<ConnectionProfile> = profiles
             .iter()
             .cloned()
             .map(|mut p| {
                 if !p.save_password {
                     p.password.clear();
+                } else if !p.password.is_empty() {
+                    if let Ok(enc) = encrypt_password(&p.password, &key) {
+                        p.password = enc;
+                    }
                 }
                 p
             })
@@ -1239,3 +1253,79 @@ fn set_private_permissions(path: &Path) {
 
 #[cfg(not(unix))]
 fn set_private_permissions(_path: &Path) {}
+
+const ENC_PREFIX: &str = "enc:v1:";
+
+fn derive_local_key(base_dir: &Path) -> [u8; 32] {
+    let mut hasher = Sha256::new();
+    hasher.update(b"rdbclient-cred-key-v1:");
+    let canonical = fs::canonicalize(base_dir).unwrap_or_else(|_| base_dir.to_path_buf());
+    hasher.update(canonical.to_string_lossy().as_bytes());
+    let digest = hasher.finalize();
+    let mut key = [0u8; 32];
+    key.copy_from_slice(&digest);
+    key
+}
+
+fn encrypt_password(plain: &str, key: &[u8; 32]) -> Result<String> {
+    if plain.is_empty() || plain.starts_with(ENC_PREFIX) {
+        return Ok(plain.to_string());
+    }
+    let cipher = Aes256Gcm::new_from_slice(key).map_err(|e| anyhow!("cipher init: {e}"))?;
+    let nonce = Aes256Gcm::generate_nonce(&mut OsRng);
+    let ciphertext = cipher
+        .encrypt(&nonce, plain.as_bytes())
+        .map_err(|e| anyhow!("encrypt failed: {e}"))?;
+    let mut combined = Vec::with_capacity(nonce.len() + ciphertext.len());
+    combined.extend_from_slice(&nonce);
+    combined.extend_from_slice(&ciphertext);
+    Ok(format!("{ENC_PREFIX}{}", hex_encode(&combined)))
+}
+
+fn decrypt_password(stored: &str, key: &[u8; 32]) -> String {
+    let Some(hex_str) = stored.strip_prefix(ENC_PREFIX) else {
+        // 기존 평문 저장 파일과 하위 호환
+        return stored.to_string();
+    };
+    let Some(bytes) = hex_decode(hex_str) else {
+        return String::new();
+    };
+    if bytes.len() < 12 {
+        return String::new();
+    }
+    let (nonce_bytes, ct) = bytes.split_at(12);
+    let Ok(cipher) = Aes256Gcm::new_from_slice(key) else {
+        return String::new();
+    };
+    let nonce = Nonce::from_slice(nonce_bytes);
+    cipher
+        .decrypt(nonce, ct)
+        .ok()
+        .and_then(|pt| String::from_utf8(pt).ok())
+        .unwrap_or_default()
+}
+
+fn hex_encode(bytes: &[u8]) -> String {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    out
+}
+
+fn hex_decode(s: &str) -> Option<Vec<u8>> {
+    let s = s.trim();
+    if s.len() % 2 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(s.len() / 2);
+    let bytes = s.as_bytes();
+    for pair in bytes.chunks_exact(2) {
+        let hi = (pair[0] as char).to_digit(16)? as u8;
+        let lo = (pair[1] as char).to_digit(16)? as u8;
+        out.push((hi << 4) | lo);
+    }
+    Some(out)
+}

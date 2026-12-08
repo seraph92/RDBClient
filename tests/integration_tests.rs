@@ -40,6 +40,11 @@ fn test_config_store_profiles_permissions_and_editor_mode() {
     assert_eq!(loaded[0].password, "secret123");
     assert_eq!(loaded[1].password, "");
 
+    // 디스크의 connections.toml에는 평문 비밀번호 대신 enc:v1: 암호문이 저장되어야 함
+    let raw_toml = std::fs::read_to_string(tmp.path().join("connections.toml")).unwrap();
+    assert!(!raw_toml.contains("secret123"));
+    assert!(raw_toml.contains("enc:v1:"));
+
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
