@@ -1,0 +1,94 @@
+# RDBClient
+
+[English](README.md) | [한국어](README.ko.md)
+
+A cross-platform, beginner-friendly yet VIM-capable terminal-based multi-RDB client written in Rust.
+
+![RDBClient Demo](docs/demo.svg)
+
+> **Standalone Binary**: RDBClient compiles into a single self-contained executable (`rdbclient` / `rdbclient.exe`) with no external database client or runtime dependencies required (only your system `ssh` client is used if SSH tunneling is enabled).
+> **Default Language**: The UI starts in **English** by default. You can switch to **Korean (`한국어`)** anytime in **Settings** (`Alt+U` or `F10`, or `s` on the Connections screen) → `Language`.
+
+## Supported Databases
+- **PostgreSQL** (`sqlx`)
+- **MySQL / MariaDB** (`sqlx`)
+- **SQLite** (with built-in File Open dialog)
+- **Oracle Database** (`oracledb` Thin mode — no Oracle Instant Client required)
+
+## Key Features
+- **Multi-Tab SQL Editor**: Switch between **TEXT** and **VIM** modes (`F3` / `Alt+G`), automatic session persistence, SQL formatting (`Alt+F`), and right-border scrollbars on all scrollable panels.
+- **VIM Mode Power Features**:
+  - Motions, operators, visual selection (`v`/`V`), and text objects (`dt;`, `ct;`, `diw`, `ciw`, `u`).
+  - Search with `/` (`n`/`N`), word-under-cursor search with `*`/`#`, plus persistent `:set ic`/`:set noic` (`ignorecase`) and `:set hls`/`:set nohls` (`hlsearch`) / `:noh`.
+  - Command-line (`:`): `:w`, `:w <path>`, `:wq`, `:e`, `:e <path>`, `:q`, `:q!`, `:tabnew`, `:bd`, `:fmt`, `:<line>`.
+- **Real-Time Context-Aware SQL Autocomplete**: Live suggestions as you type (`.`, identifiers) plus manual `Ctrl+Space` trigger for keywords, schemas, tables (including comma-separated `FROM a, b` aliases), and columns. Accepts with `Tab` by default (`Enter` acceptance configurable in Settings).
+- **Transactions & Safety Guards**: Per-connection `Read-Only` mode, `Auto-Commit ON/OFF` (`Alt+A`), `COMMIT` (`Alt+M`), `ROLLBACK` (`Alt+Z`), destructive SQL confirmation, and color-coded `PROD` / `STG` / `DEV` environment badges.
+- **Execution Control & Analysis**: Cancel running queries with `Esc` or `Ctrl+C`, one-click `EXPLAIN` execution plan (`Alt+I`), and automatic query paging.
+- **Schema Explorer & DDL**: Real-time table filter (`/`), column/index inspection, Table DDL export (`x`/`d`), and `INSERT`/`UPDATE` template generation (`i`/`u`).
+- **Results Grid**: In-grid search (`/` · `n`/`N`), column sorting (`s`), Row Detail popup with JSON pretty-printing (`Enter`), row/cell copy (`y`/`Y`/`Alt+C`/mouse drag), and CSV/JSON export (`x` with Save Path Picker dialog).
+- **Antigravity / SSH Terminal Friendly**: `OSC 52` + `tmux` passthrough + local OS clipboard (`pbcopy` / `wl-copy` / `xclip` / `clip`), plus `F12` toggle between App Mouse Capture and Terminal Native Mouse Selection.
+- **SSH Tunneling**: Built-in `ssh -N -L` local port forwarding per connection profile.
+- **Bilingual UI & Keymap Presets**: English / Korean UI and `Antigravity Remote`, `macOS`, `Linux`, `Windows`, or custom keybindings.
+
+## Installation & Uninstallation
+
+### macOS / Linux
+```bash
+# Build and install from local clone (~/.local/bin)
+./scripts/install.sh
+
+# System-wide install (/usr/local/bin)
+./scripts/install.sh --system
+
+# Download prebuilt binary from GitHub Releases
+./scripts/install.sh --from-release
+```
+
+Uninstall:
+```bash
+./scripts/uninstall.sh          # Remove binary only (preserves config)
+./scripts/uninstall.sh --purge  # Remove binary and saved config/history
+```
+
+### Windows (PowerShell)
+```powershell
+# Build locally or install from GitHub Releases (%LOCALAPPDATA%\Programs\RDBClient)
+.\scripts\install.ps1
+.\scripts\install.ps1 -FromRelease
+```
+
+Uninstall:
+```powershell
+.\scripts\uninstall.ps1         # Remove binary and PATH entry (preserves config)
+.\scripts\uninstall.ps1 -Purge  # Remove binary, PATH entry, and config
+```
+
+## Default Keybindings (`Antigravity Remote` preset)
+| Scope | Key | Action |
+|---|---|---|
+| Global | `Alt+1` / `Alt+2` / `Alt+3` | Focus Explorer / Editor / Results |
+| Global | `Alt+U` (`F10`) | Settings & Keybindings |
+| Global | `Alt+K` (`F1`, `?`) | Shortcut Help |
+| Global | `Alt+H` | DB SQL Syntax Help |
+| Global | `F12` | Toggle Terminal Mouse Mode (native Copy) |
+| Editor | `Alt+R` (`F5`) / `Alt+Enter` (`F6`) | Run All / Run Current Line |
+| Editor | `Ctrl+Space` | Trigger SQL Autocomplete |
+| Editor | `Alt+I` | Execution Plan (`EXPLAIN`) |
+| Editor | `Alt+A` / `Alt+M` / `Alt+Z` | Toggle Auto-Commit / COMMIT / ROLLBACK |
+| Explorer | `/` / `p` / `i` / `u` | Filter / Preview / INSERT or UPDATE template |
+| Results | `/` / `s` / `Enter` / `y` / `Y` / `x` | Search / Sort / Row Detail / Copy Row or Cell / Export |
+
+> Switch between `Antigravity Remote`, `macOS`, `Linux`, and `Windows` presets or customize any shortcut in Settings (`Alt+U` or `F10`).
+
+## Additional Documentation
+- [Architecture & Design Docs Index](docs/README.md)
+- [Security Policy](SECURITY.md)
+
+## Development & Testing
+```bash
+cargo test
+cargo build --release
+```
+
+## License
+Licensed under the [MIT License](LICENSE).

@@ -1,0 +1,91 @@
+// RDBClient 애플리케이션의 진입점과 터미널 생명주기(Raw Mode 및 패닉 복구)를 관리하는 메인 모듈
+
+use anyhow::Result;
+use crossterm::event::{
+    self, DisableMouseCapture, EnableMouseCapture, Event, KeyEventKind, KeyboardEnhancementFlags,
+    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+};
+use crossterm::execute;
+use crossterm::terminal::{
+    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+};
+use ratatui::backend::CrosstermBackend;
+use ratatui::Terminal;
+use rdbclient::app::App;
+use rdbclient::config::ConfigStore;
+use rdbclient::ui;
+use std::io;
+use std::panic;
+use std::time::Duration;
+
+#[tokio::main]
+async fn main() -> Result<()> {
+    let original_hook = panic::take_hook();
+    panic::set_hook(Box::new(move |panic_info| {
+        let _ = restore_terminal();
+        original_hook(panic_info);
+    }));
+
+    let config_store = ConfigStore::default_store()?;
+    let mut app = App::new(config_store);
+
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen, EnableMouseCapture)?;
+    let _ = execute!(
+        stdout,
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+    );
+    let backend = CrosstermBackend::new(stdout);
+    let mut terminal = Terminal::new(backend)?;
+
+    let run_res = run_event_loop(&mut terminal, &mut app).await;
+
+    restore_terminal()?;
+    terminal.show_cursor()?;
+
+    run_res
+}
+
+async fn run_event_loop(
+    terminal: &mut Terminal<CrosstermBackend<io::Stdout>>,
+    app: &mut App,
+) -> Result<()> {
+    let mut last_mouse_capture = app.mouse_capture;
+    loop {
+        app.process_async_events();
+        if app.mouse_capture != last_mouse_capture {
+            if app.mouse_capture {
+                let _ = execute!(io::stdout(), EnableMouseCapture);
+            } else {
+                let _ = execute!(io::stdout(), DisableMouseCapture);
+            }
+            last_mouse_capture = app.mouse_capture;
+        }
+        terminal.draw(|f| ui::draw(f, app))?;
+
+        if app.should_quit {
+            break;
+        }
+
+        if event::poll(Duration::from_millis(50))? {
+            match event::read()? {
+                Event::Key(key) if key.kind == KeyEventKind::Press => {
+                    app.handle_key(key);
+                }
+                Event::Mouse(mouse) => {
+                    app.handle_mouse(mouse);
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
+
+fn restore_terminal() -> Result<()> {
+    let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
+    disable_raw_mode()?;
+    execute!(io::stdout(), DisableMouseCapture, LeaveAlternateScreen)?;
+    Ok(())
+}
