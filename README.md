@@ -96,6 +96,19 @@ rdbclient -c prod-analytics -q "SELECT id, name FROM users LIMIT 10"
 rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format csv > users.csv
 rdbclient -c prod-analytics -f report.sql --format json
 echo "SELECT COUNT(*) AS cnt FROM orders;" | rdbclient -c prod-analytics --format tsv
+
+# When running directly via Cargo without installing, pass arguments after `--`
+cargo run --release -- -c prod-analytics -q "SELECT id, name FROM users" --format tsv
+```
+
+### Using `tsv` Output in Shell Scripts
+```bash
+# Skip the header line with `tail -n +2` and parse tab-separated columns in bash/zsh
+rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format tsv \
+  | tail -n +2 \
+  | while IFS=$'\t' read -r id name; do
+      echo "User #$id: $name"
+    done
 ```
 
 ## Development & Testing

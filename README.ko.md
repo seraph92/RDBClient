@@ -96,6 +96,19 @@ rdbclient -c prod-analytics -q "SELECT id, name FROM users LIMIT 10"
 rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format csv > users.csv
 rdbclient -c prod-analytics -f report.sql --format json
 echo "SELECT COUNT(*) AS cnt FROM orders;" | rdbclient -c prod-analytics --format tsv
+
+# 설치하지 않고 Cargo로 바로 실행할 때는 `--` 뒤에 인자를 전달
+cargo run --release -- -c prod-analytics -q "SELECT id, name FROM users" --format tsv
+```
+
+### 셸 스크립트에서 `tsv` 출력 활용하기
+```bash
+# `tail -n +2`로 헤더 행을 건너뛴 뒤 탭(\t) 구분으로 컬럼을 읽어 처리
+rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format tsv \
+  | tail -n +2 \
+  | while IFS=$'\t' read -r id name; do
+      echo "User #$id: $name"
+    done
 ```
 
 ## 개발 및 테스트
