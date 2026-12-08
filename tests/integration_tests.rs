@@ -2108,6 +2108,96 @@ fn test_vim_star_search_ignorecase_and_hlsearch() {
 }
 
 #[test]
+fn test_cli_batch_mode_parse_format_and_sqlite_execution() {
+    use rdbclient::cli::{
+        find_profile, format_connections_list, format_query_result, parse_args, CliAction,
+        OutputFormat,
+    };
+    use rdbclient::config::{ConnectionProfile, DatabaseKind};
+    use rdbclient::db::{sqlite::SqliteDriver, DbDriver};
+
+    let action = parse_args([
+        "rdbclient".to_string(),
+        "-c".to_string(),
+        "local-sqlite".to_string(),
+        "-q".to_string(),
+        "SELECT id, name FROM users".to_string(),
+        "--format".to_string(),
+        "csv".to_string(),
+    ])
+    .unwrap();
+    assert_eq!(
+        action,
+        CliAction::RunQuery {
+            connection: Some("local-sqlite".to_string()),
+            query: Some("SELECT id, name FROM users".to_string()),
+            file: None,
+            format: OutputFormat::Csv,
+        }
+    );
+
+    let tmp = TempDir::new().unwrap();
+    let db_path = tmp.path().join("cli_test.db");
+    std::fs::File::create(&db_path).unwrap();
+
+    let mut p = ConnectionProfile::new_template(DatabaseKind::Sqlite);
+    p.name = "local-sqlite".to_string();
+    p.database = db_path.to_string_lossy().to_string();
+    p.read_only = true;
+
+    let store = ConfigStore::with_dir(tmp.path()).unwrap();
+    store.save_connections(&[p.clone()]).unwrap();
+    let loaded = store.load_connections().unwrap();
+    assert!(format_connections_list(&loaded).contains("local-sqlite"));
+    assert_eq!(find_profile(&loaded, Some("LOCAL-SQLITE")).unwrap().id, p.id);
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let mut rw_p = p.clone();
+        rw_p.read_only = false;
+        let drv = SqliteDriver::connect(&rw_p).await.unwrap();
+        drv.execute_query("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT)")
+            .await
+            .unwrap();
+        drv.execute_query("INSERT INTO users (id, name) VALUES (1, 'Alice'), (2, 'Bob')")
+            .await
+            .unwrap();
+
+        let res = drv
+            .execute_query("SELECT id, name FROM users ORDER BY id")
+            .await
+            .unwrap();
+
+        let table_out = format_query_result(&res, OutputFormat::Table).unwrap();
+        assert!(table_out.contains("id | name"));
+        assert!(table_out.contains("Alice"));
+
+        let csv_out = format_query_result(&res, OutputFormat::Csv).unwrap();
+        assert_eq!(csv_out, "id,name\n1,Alice\n2,Bob\n");
+
+        let tsv_out = format_query_result(&res, OutputFormat::Tsv).unwrap();
+        assert_eq!(tsv_out, "id\tname\n1\tAlice\n2\tBob\n");
+
+        let json_out = format_query_result(&res, OutputFormat::Json).unwrap();
+        assert!(json_out.contains("\"name\": \"Alice\""));
+
+        // Read-Only 연결에서 DELETE 실행 시 차단 검증
+        let err = rdbclient::cli::run_cli_with_store(
+            CliAction::RunQuery {
+                connection: Some("local-sqlite".to_string()),
+                query: Some("DELETE FROM users".to_string()),
+                file: None,
+                format: OutputFormat::Table,
+            },
+            &store,
+        )
+        .await
+        .unwrap_err();
+        assert!(err.to_string().contains("Read-Only"));
+    });
+}
+
+#[test]
 #[ignore]
 fn generate_demo_svg() {
     use ratatui::style::Color;

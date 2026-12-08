@@ -20,13 +20,19 @@ use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    let config_store = ConfigStore::default_store()?;
+
+    if std::env::args().len() > 1 {
+        let action = rdbclient::cli::parse_args(std::env::args())?;
+        return rdbclient::cli::run_cli_with_store(action, &config_store).await;
+    }
+
     let original_hook = panic::take_hook();
     panic::set_hook(Box::new(move |panic_info| {
         let _ = restore_terminal();
         original_hook(panic_info);
     }));
 
-    let config_store = ConfigStore::default_store()?;
     let mut app = App::new(config_store);
 
     enable_raw_mode()?;

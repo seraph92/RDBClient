@@ -84,6 +84,20 @@
 - [아키텍처 및 설계 문서 목록](docs/README.md)
 - [보안 정책](SECURITY.md)
 
+## CLI 배치 모드 (표준 출력 내보내기)
+저장된 연결 프로파일을 이용해 TUI를 띄우지 않고 쿼리를 실행한 뒤 결과를 `stdout`으로 바로 출력할 수 있습니다:
+
+```bash
+# 저장된 연결 목록 확인
+rdbclient --list-connections
+
+# 쿼리 실행 후 표(기본값), CSV, JSON, TSV 형식으로 표준 출력
+rdbclient -c prod-analytics -q "SELECT id, name FROM users LIMIT 10"
+rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format csv > users.csv
+rdbclient -c prod-analytics -f report.sql --format json
+echo "SELECT COUNT(*) AS cnt FROM orders;" | rdbclient -c prod-analytics --format tsv
+```
+
 ## 개발 및 테스트
 ```bash
 cargo test

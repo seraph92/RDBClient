@@ -84,6 +84,20 @@ Uninstall:
 - [Architecture & Design Docs Index](docs/README.md)
 - [Security Policy](SECURITY.md)
 
+## CLI Batch Mode (Stdout Export)
+You can also execute SQL queries non-interactively using any saved connection profile and export the output directly to `stdout`:
+
+```bash
+# List saved connection profiles
+rdbclient --list-connections
+
+# Execute a query and print as an aligned table (default), csv, json, or tsv
+rdbclient -c prod-analytics -q "SELECT id, name FROM users LIMIT 10"
+rdbclient -c prod-analytics -q "SELECT id, name FROM users" --format csv > users.csv
+rdbclient -c prod-analytics -f report.sql --format json
+echo "SELECT COUNT(*) AS cnt FROM orders;" | rdbclient -c prod-analytics --format tsv
+```
+
 ## Development & Testing
 ```bash
 cargo test
