@@ -117,4 +117,4 @@ cargo build --release
 ```
 
 ## License
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for third-party crate attributions.

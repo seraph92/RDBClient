@@ -117,4 +117,4 @@ cargo build --release
 ```
 
 ## 라이선스
-[MIT License](LICENSE)를 따릅니다.
+[MIT License](LICENSE)를 따릅니다. 포함된 서드파티 크레이트 라이선스 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)를 참고하세요.
