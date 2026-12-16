@@ -2213,6 +2213,44 @@ fn test_cli_batch_mode_parse_format_and_sqlite_execution() {
 }
 
 #[test]
+fn test_updater_semver_and_update_prompt_modal() {
+    use rdbclient::app::AsyncEvent;
+    use rdbclient::cli::{parse_args, CliAction};
+    use rdbclient::updater::{current_target_asset, is_newer_version, UpdateInfo};
+
+    assert!(is_newer_version("v0.2.0", "0.1.0"));
+    assert!(is_newer_version("0.1.1", "0.1.0"));
+    assert!(!is_newer_version("v0.1.0", "0.1.0"));
+    assert!(!is_newer_version("v0.0.9", "0.1.0"));
+    assert!(current_target_asset().is_some());
+
+    assert_eq!(
+        parse_args(["rdbclient".to_string(), "--update".to_string()]).unwrap(),
+        CliAction::Update
+    );
+
+    let tmp = TempDir::new().unwrap();
+    let store = ConfigStore::with_dir(tmp.path()).unwrap();
+    let mut app = App::new(store);
+    let _ = app.async_tx.send(AsyncEvent::UpdateAvailable(UpdateInfo {
+        version: "v9.9.9".to_string(),
+        asset_name: "rdbclient-aarch64-apple-darwin.tar.gz".to_string(),
+        download_url: "https://example.com/rdbclient.tar.gz".to_string(),
+    }));
+    app.process_async_events();
+    assert!(matches!(app.modal, ModalState::UpdatePrompt { .. }));
+
+    // 렌더링 스모크 테스트
+    let backend = TestBackend::new(100, 30);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
+
+    // 'n' 선택 시 업데이트 건너뛰기
+    app.handle_key(key(KeyCode::Char('n')));
+    assert!(matches!(app.modal, ModalState::None));
+}
+
+#[test]
 #[ignore]
 fn generate_demo_svg() {
     use ratatui::style::Color;

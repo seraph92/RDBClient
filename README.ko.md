@@ -28,6 +28,7 @@
 - **결과 그리드**: 결과 내 검색(`/` · `n`/`N`), 컬럼 정렬(`s`), 행 상세 보기 및 JSON 포맷(`Enter`), 행/단일 셀 복사(`y`/`Y`/`Alt+C`/드래그), CSV·JSON 내보내기(`x`, 경로 선택 다이얼로그 지원)
 - **Antigravity / SSH 터미널 호환**: `OSC 52` + `tmux` 패스스루 + 로컬 OS 클립보드(`pbcopy` / `wl-copy` / `xclip` / `clip`) 및 `F12` 터미널 마우스 선택 모드 전환
 - **SSH 터널링**: 연결 프로필별 `ssh -N -L` 로컬 포트 포워딩 지원
+- **자동 업데이트 확인**: TUI 실행 시 GitHub Releases 최신 버전을 확인해 `y` 선택 시 바이너리를 자동 다운로드·교체(`rdbclient --update` CLI 명령도 지원)
 - **다국어 & 키맵 프리셋**: 한국어/영어 UI, `Antigravity Remote`, `macOS`, `Linux`, `Windows`, 사용자 지정 단축키 지원
 
 ## 설치 및 제거

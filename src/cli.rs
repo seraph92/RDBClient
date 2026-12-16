@@ -32,6 +32,7 @@ impl OutputFormat {
 pub enum CliAction {
     Help,
     Version,
+    Update,
     ListConnections,
     RunQuery {
         connection: Option<String>,
@@ -58,6 +59,7 @@ where
         match arg.as_str() {
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
+            "--update" | "update" => return Ok(CliAction::Update),
             "-l" | "--list-connections" => list_connections = true,
             "--no-header" | "-N" => no_header = true,
             "-c" | "--connection" => {
@@ -122,6 +124,7 @@ pub fn help_text() -> &'static str {
         "  -f, --file <PATH>                  Path to .sql file to execute\n",
         "      --format <FORMAT>              Output format: table (default), csv, json, tsv\n",
         "  -N, --no-header                    Omit column header row (table, csv, tsv)\n",
+        "      --update                       Check for updates and install latest release\n",
         "  -h, --help                         Print help\n",
         "  -V, --version                      Print version\n"
     )
@@ -297,6 +300,29 @@ pub async fn run_cli_with_store(action: CliAction, store: &ConfigStore) -> Resul
         }
         CliAction::Version => {
             writeln!(stdout, "rdbclient {}", env!("CARGO_PKG_VERSION"))?;
+            Ok(())
+        }
+        CliAction::Update => {
+            writeln!(
+                stdout,
+                "Checking for updates (current: v{})...",
+                crate::updater::CURRENT_VERSION
+            )?;
+            let Some(info) = crate::updater::check_latest_release().await else {
+                writeln!(
+                    stdout,
+                    "Already on the latest version (v{}).",
+                    crate::updater::CURRENT_VERSION
+                )?;
+                return Ok(());
+            };
+            writeln!(
+                stdout,
+                "Downloading {} ({})...",
+                info.version, info.asset_name
+            )?;
+            let ver = crate::updater::download_and_install(&info).await?;
+            writeln!(stdout, "Updated successfully to {ver}.")?;
             Ok(())
         }
         CliAction::ListConnections => {

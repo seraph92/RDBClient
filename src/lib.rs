@@ -12,3 +12,4 @@ pub mod sql_formatter;
 pub mod sql_help;
 pub mod ssh;
 pub mod ui;
+pub mod updater;

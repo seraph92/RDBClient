@@ -3,6 +3,30 @@
 use super::*;
 
 impl App {
+    pub fn start_update_check(&self) {
+        let tx = self.async_tx.clone();
+        tokio::spawn(async move {
+            if let Some(info) = crate::updater::check_latest_release().await {
+                let _ = tx.send(AsyncEvent::UpdateAvailable(info));
+            }
+        });
+    }
+
+    pub fn install_update(&mut self, info: crate::updater::UpdateInfo) {
+        self.is_busy = true;
+        self.status_message = format!("{} 다운로드 및 설치 중...", info.version);
+        let tx = self.async_tx.clone();
+        self.busy_abort = Some(
+            tokio::spawn(async move {
+                let res = crate::updater::download_and_install(&info)
+                    .await
+                    .map_err(|e| format!("{:#}", e));
+                let _ = tx.send(AsyncEvent::UpdateFinished(res));
+            })
+            .abort_handle(),
+        );
+    }
+
     pub fn explain_current_statement(&mut self) {
         let Some(driver) = self.driver.clone() else {
             return;

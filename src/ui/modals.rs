@@ -56,6 +56,11 @@ pub fn draw(f: &mut Frame, app: &App, area: Rect) {
         ModalState::ConfirmDestructive { sql, reason } => {
             draw_confirm(f, sql, reason, app.settings.language, area)
         }
+        ModalState::UpdatePrompt {
+            version,
+            asset_name,
+            ..
+        } => draw_update_prompt(f, version, asset_name, app.settings.language, area),
         ModalState::RowDetail { row_index, scroll } => {
             draw_row_detail(f, app, *row_index, *scroll, area)
         }
@@ -1012,6 +1017,58 @@ fn draw_export(
             .borders(Borders::ALL)
             .border_style(Style::default().fg(COLOR_ACCENT))
             .title(tr(lang, " 결과 내보내기 ", " Export Results ")),
+    );
+    f.render_widget(p, popup);
+}
+
+fn draw_update_prompt(
+    f: &mut Frame,
+    version: &str,
+    asset_name: &str,
+    lang: crate::config::Language,
+    area: Rect,
+) {
+    let popup = centered_rect(64, 38, area);
+    f.render_widget(Clear, popup);
+
+    let current = format!("v{}", crate::updater::CURRENT_VERSION);
+    let lines = vec![
+        Line::from(Span::styled(
+            tr(
+                lang,
+                "새로운 RDBClient 버전이 출시되었습니다!",
+                "A new version of RDBClient is available!",
+            ),
+            Style::default().fg(COLOR_ACCENT).add_modifier(Modifier::BOLD),
+        )),
+        Line::from(""),
+        Line::from(format!(
+            "{}: {}  →  {}: {}",
+            tr(lang, "현재 버전", "Current"),
+            current,
+            tr(lang, "최신 버전", "Latest"),
+            version
+        )),
+        Line::from(Span::styled(
+            format!("{}: {}", tr(lang, "패키지", "Package"), asset_name),
+            Style::default().fg(COLOR_MUTED),
+        )),
+        Line::from(""),
+        Line::from(Span::styled(
+            tr(
+                lang,
+                "지금 다운로드하여 업데이트하시겠습니까?  [y / Enter] 업데이트   [n / Esc] 나중에",
+                "Download and install update now?  [y / Enter] Update   [n / Esc] Later",
+            ),
+            Style::default().fg(COLOR_FOCUS).add_modifier(Modifier::BOLD),
+        )),
+    ];
+
+    let p = Paragraph::new(lines).wrap(Wrap { trim: false }).block(
+        Block::default()
+            .borders(Borders::ALL)
+            .border_style(Style::default().fg(COLOR_ACCENT))
+            .title(tr(lang, " 업데이트 알림 ", " Update Available ")),
     );
     f.render_widget(p, popup);
 }

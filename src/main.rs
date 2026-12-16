@@ -20,6 +20,7 @@ use std::time::Duration;
 
 #[tokio::main]
 async fn main() -> Result<()> {
+    rdbclient::updater::cleanup_old_exe();
     let config_store = ConfigStore::default_store()?;
 
     if std::env::args().len() > 1 {
@@ -34,6 +35,7 @@ async fn main() -> Result<()> {
     }));
 
     let mut app = App::new(config_store);
+    app.start_update_check();
 
     enable_raw_mode()?;
     let mut stdout = io::stdout();

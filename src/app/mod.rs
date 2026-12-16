@@ -406,11 +406,18 @@ pub enum ModalState {
     SavedQueries { selected: usize },
     Export { path: String, format: ExportFormat },
     ConfirmDestructive { sql: String, reason: String },
+    UpdatePrompt {
+        version: String,
+        asset_name: String,
+        download_url: String,
+    },
     Message { title: String, body: String, is_error: bool },
 }
 
 pub enum AsyncEvent {
     PingResult(Result<String, String>),
+    UpdateAvailable(crate::updater::UpdateInfo),
+    UpdateFinished(Result<String, String>),
     Connected {
         profile: ConnectionProfile,
         driver: Arc<dyn DbDriver>,
@@ -1027,6 +1034,41 @@ impl App {
                     };
                     self.status_message = "오류가 발생했습니다.".to_string();
                 }
+                AsyncEvent::UpdateAvailable(info) => {
+                    if matches!(self.modal, ModalState::None) && !self.is_busy {
+                        self.modal = ModalState::UpdatePrompt {
+                            version: info.version,
+                            asset_name: info.asset_name,
+                            download_url: info.download_url,
+                        };
+                    }
+                }
+                AsyncEvent::UpdateFinished(res) => match res {
+                    Ok(ver) => {
+                        let msg = tr(
+                            self.settings.language,
+                            "업데이트가 완료되었습니다. 새 버전을 적용하려면 프로그램을 재시작하세요.",
+                            "Update installed successfully. Please restart RDBClient to use the new version.",
+                        );
+                        self.modal = ModalState::Message {
+                            title: format!("Update Complete ({ver})"),
+                            body: msg.to_string(),
+                            is_error: false,
+                        };
+                        self.status_message = format!("Updated to {ver}. Restart to apply.");
+                    }
+                    Err(e) => {
+                        self.modal = ModalState::Message {
+                            title: tr(self.settings.language, "업데이트 실패", "Update Failed")
+                                .to_string(),
+                            body: e,
+                            is_error: true,
+                        };
+                        self.status_message =
+                            tr(self.settings.language, "업데이트 실패.", "Update failed.")
+                                .to_string();
+                    }
+                },
             }
         }
     }

@@ -28,6 +28,7 @@ A cross-platform, beginner-friendly yet VIM-capable terminal-based multi-RDB cli
 - **Results Grid**: In-grid search (`/` · `n`/`N`), column sorting (`s`), Row Detail popup with JSON pretty-printing (`Enter`), row/cell copy (`y`/`Y`/`Alt+C`/mouse drag), and CSV/JSON export (`x` with Save Path Picker dialog).
 - **Antigravity / SSH Terminal Friendly**: `OSC 52` + `tmux` passthrough + local OS clipboard (`pbcopy` / `wl-copy` / `xclip` / `clip`), plus `F12` toggle between App Mouse Capture and Terminal Native Mouse Selection.
 - **SSH Tunneling**: Built-in `ssh -N -L` local port forwarding per connection profile.
+- **Auto-Update Check**: Checks GitHub Releases on TUI startup and prompts to download & install the latest binary (`y` / `n`), or update anytime via `rdbclient --update`.
 - **Bilingual UI & Keymap Presets**: English / Korean UI and `Antigravity Remote`, `macOS`, `Linux`, `Windows`, or custom keybindings.
 
 ## Installation & Uninstallation

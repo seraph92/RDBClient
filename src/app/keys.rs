@@ -394,6 +394,36 @@ impl App {
                     self.modal = ModalState::ConfirmDestructive { sql, reason };
                 }
             },
+            ModalState::UpdatePrompt {
+                version,
+                asset_name,
+                download_url,
+            } => match key.code {
+                KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
+                    self.install_update(crate::updater::UpdateInfo {
+                        version,
+                        asset_name,
+                        download_url,
+                    });
+                }
+                KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') => {
+                    self.status_message = match self.settings.language {
+                        crate::config::Language::Ko => {
+                            format!("업데이트(v{})를 건너뛰었습니다.", version)
+                        }
+                        crate::config::Language::En => {
+                            format!("Skipped update (v{}).", version)
+                        }
+                    };
+                }
+                _ => {
+                    self.modal = ModalState::UpdatePrompt {
+                        version,
+                        asset_name,
+                        download_url,
+                    };
+                }
+            },
             ModalState::History {
                 mut selected,
                 mut filter,
