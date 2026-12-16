@@ -34,14 +34,14 @@
 
 ### macOS / Linux
 ```bash
-# 저장소 클론 후 로컬 빌드 설치 (~/.local/bin)
+# GitHub Releases 프리빌드 바이너리 원라인 설치 (Rust 설치 불필요)
+curl -fsSL https://raw.githubusercontent.com/seraph92/RDBClient/main/scripts/install.sh | bash
+
+# 또는 저장소 클론 후 로컬 빌드 설치 (~/.local/bin)
 ./scripts/install.sh
 
 # 시스템 전역 설치 (/usr/local/bin)
 ./scripts/install.sh --system
-
-# GitHub Releases 프리빌드 바이너리 설치
-./scripts/install.sh --from-release
 ```
 
 제거:
@@ -52,7 +52,10 @@
 
 ### Windows (PowerShell)
 ```powershell
-# 로컬 빌드 또는 릴리즈 바이너리 설치 (%LOCALAPPDATA%\Programs\RDBClient)
+# GitHub Releases 프리빌드 바이너리 원라인 설치 (%LOCALAPPDATA%\Programs\RDBClient)
+irm https://raw.githubusercontent.com/seraph92/RDBClient/main/scripts/install.ps1 | iex
+
+# 또는 저장소 클론 후 로컬 빌드/릴리즈 설치
 .\scripts\install.ps1
 .\scripts\install.ps1 -FromRelease
 ```

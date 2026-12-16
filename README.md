@@ -34,14 +34,14 @@ A cross-platform, beginner-friendly yet VIM-capable terminal-based multi-RDB cli
 
 ### macOS / Linux
 ```bash
-# Build and install from local clone (~/.local/bin)
+# Quick one-line install from GitHub Releases (no Rust toolchain required)
+curl -fsSL https://raw.githubusercontent.com/seraph92/RDBClient/main/scripts/install.sh | bash
+
+# Or build and install from local clone (~/.local/bin)
 ./scripts/install.sh
 
 # System-wide install (/usr/local/bin)
 ./scripts/install.sh --system
-
-# Download prebuilt binary from GitHub Releases
-./scripts/install.sh --from-release
 ```
 
 Uninstall:
@@ -52,7 +52,10 @@ Uninstall:
 
 ### Windows (PowerShell)
 ```powershell
-# Build locally or install from GitHub Releases (%LOCALAPPDATA%\Programs\RDBClient)
+# Quick one-line install from GitHub Releases (%LOCALAPPDATA%\Programs\RDBClient)
+irm https://raw.githubusercontent.com/seraph92/RDBClient/main/scripts/install.ps1 | iex
+
+# Or build locally / install from GitHub Releases in a cloned repo
 .\scripts\install.ps1
 .\scripts\install.ps1 -FromRelease
 ```

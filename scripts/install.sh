@@ -105,10 +105,13 @@ install_binary() {
   echo "Installed $BIN_NAME -> $dest"
 }
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+PROJECT_ROOT=""
+if [[ -n "${BASH_SOURCE[0]:-}" ]] && [[ -f "${BASH_SOURCE[0]}" ]]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+fi
 
-if [[ "$FROM_RELEASE" == false ]] && [[ -f "$PROJECT_ROOT/Cargo.toml" ]] && command -v cargo >/dev/null 2>&1; then
+if [[ "$FROM_RELEASE" == false ]] && [[ -n "$PROJECT_ROOT" ]] && [[ -f "$PROJECT_ROOT/Cargo.toml" ]] && command -v cargo >/dev/null 2>&1; then
   echo "Building $BIN_NAME from local source ($PROJECT_ROOT)..."
   (cd "$PROJECT_ROOT" && cargo build --release)
   install_binary "$PROJECT_ROOT/target/release/$BIN_NAME"

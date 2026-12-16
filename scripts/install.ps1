@@ -19,15 +19,20 @@ function Get-TargetTriple {
     }
 }
 
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$ProjectRoot = Split-Path -Parent $ScriptDir
-$CargoToml = Join-Path $ProjectRoot "Cargo.toml"
+$ScriptPath = $MyInvocation.MyCommand.Path
+$ProjectRoot = ""
+$CargoToml = ""
+if (-not [string]::IsNullOrEmpty($ScriptPath)) {
+    $ScriptDir = Split-Path -Parent $ScriptPath
+    $ProjectRoot = Split-Path -Parent $ScriptDir
+    $CargoToml = Join-Path $ProjectRoot "Cargo.toml"
+}
 
 if (-not (Test-Path $InstallDir)) {
     New-Item -ItemType Directory -Path $InstallDir -Force | Out-Null
 }
 
-if (-not $FromRelease -and (Test-Path $CargoToml) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
+if (-not $FromRelease -and $CargoToml -and (Test-Path $CargoToml) -and (Get-Command cargo -ErrorAction SilentlyContinue)) {
     Write-Host "Building rdbclient from local source ($ProjectRoot)..."
     Push-Location $ProjectRoot
     try {
