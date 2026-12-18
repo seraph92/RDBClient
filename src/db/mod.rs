@@ -204,20 +204,112 @@ pub fn build_paged_query(
 }
 
 pub fn is_destructive_query(sql: &str) -> Option<&'static str> {
-    let upper = strip_leading_comments(sql).to_ascii_uppercase();
-    if upper.starts_with("DROP ") {
-        return Some("DROP 구문은 테이블이나 데이터를 영구 삭제합니다.");
-    }
-    if upper.starts_with("TRUNCATE ") {
-        return Some("TRUNCATE 구문은 테이블의 모든 데이터를 삭제합니다.");
-    }
-    if upper.starts_with("DELETE ") && !upper.contains(" WHERE ") {
-        return Some("WHERE 조건이 없는 DELETE 구문은 전체 행을 삭제합니다.");
+    let stmts = split_sql_statements(sql);
+    let targets: Vec<&str> = if stmts.is_empty() {
+        vec![sql]
+    } else {
+        stmts.iter().map(|s| s.as_str()).collect()
+    };
+    for stmt in targets {
+        let upper = strip_leading_comments(stmt).to_ascii_uppercase();
+        if upper.starts_with("DROP ") {
+            return Some("DROP 구문은 테이블이나 데이터를 영구 삭제합니다.");
+        }
+        if upper.starts_with("TRUNCATE ") {
+            return Some("TRUNCATE 구문은 테이블의 모든 데이터를 삭제합니다.");
+        }
+        if upper.starts_with("DELETE ") && !upper.contains(" WHERE ") {
+            return Some("WHERE 조건이 없는 DELETE 구문은 전체 행을 삭제합니다.");
+        }
     }
     None
 }
 
-fn strip_leading_comments(sql: &str) -> &str {
+/// 문자열·주석 내부의 세미콜론(;)을 제외하고 SQL 문장별 바이트 범위 `(start, end)`를 반환한다.
+pub fn sql_statement_spans(sql: &str) -> Vec<(usize, usize)> {
+    let bytes = sql.as_bytes();
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    let mut stmt_start = 0usize;
+    let mut i = 0usize;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        // 줄 주석 --
+        if b == b'-' && bytes.get(i + 1) == Some(&b'-') {
+            while i < bytes.len() && bytes[i] != b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        // 블록 주석 /* ... */
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            i += 2;
+            while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
+                i += 1;
+            }
+            i = (i + 2).min(bytes.len());
+            continue;
+        }
+        // 문자열 '...' ('' 이스케이프 포함)
+        if b == b'\'' {
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == b'\'' {
+                    if bytes.get(i + 1) == Some(&b'\'') {
+                        i += 2;
+                        continue;
+                    }
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        // 따옴표 식별자 "..." 또는 `...`
+        if b == b'"' || b == b'`' {
+            let q = b;
+            i += 1;
+            while i < bytes.len() {
+                if bytes[i] == q {
+                    i += 1;
+                    break;
+                }
+                i += 1;
+            }
+            continue;
+        }
+        if b == b';' {
+            let slice = &sql[stmt_start..i];
+            if !slice.trim().is_empty() {
+                spans.push((stmt_start, i + 1));
+            }
+            stmt_start = i + 1;
+        }
+        i += 1;
+    }
+    if stmt_start < sql.len() && !sql[stmt_start..].trim().is_empty() {
+        spans.push((stmt_start, sql.len()));
+    }
+    spans
+}
+
+/// 여러 SQL 문장을 세미콜론(;) 기준으로 분리하고, 주석만 있는 빈 조각은 제외한다.
+pub fn split_sql_statements(sql: &str) -> Vec<String> {
+    sql_statement_spans(sql)
+        .into_iter()
+        .filter_map(|(s, e)| {
+            let cleaned = sql[s..e].trim().trim_end_matches(';').trim();
+            if strip_leading_comments(cleaned).trim().is_empty() {
+                None
+            } else {
+                Some(cleaned.to_string())
+            }
+        })
+        .collect()
+}
+
+pub fn strip_leading_comments(sql: &str) -> &str {
     let mut s = sql.trim_start();
     loop {
         if let Some(rest) = s.strip_prefix("--") {

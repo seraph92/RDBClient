@@ -2251,6 +2251,79 @@ fn test_updater_semver_and_update_prompt_modal() {
 }
 
 #[test]
+fn test_multi_statement_run_all_with_comments_and_commit() {
+    use rdbclient::config::{ConnectionProfile, DatabaseKind};
+    use rdbclient::db::{connect_driver, split_sql_statements};
+
+    let script = r#"
+-- 부서 (40번 기획팀은 소속 직원이 없음 -> OUTER JOIN 테스트용)
+INSERT INTO departments VALUES (10, '개발;팀', '서울');
+INSERT INTO departments VALUES (20, '영업팀', '부산');
+/* 블록 주석 ; 무시 */
+INSERT INTO departments VALUES (30, '인사팀', '서울');
+INSERT INTO departments VALUES (40, '기획팀', '판교');
+
+COMMIT;
+-- 끝 주석
+"#;
+    let stmts = split_sql_statements(script);
+    assert_eq!(stmts.len(), 5);
+    assert!(stmts[0].contains("'개발;팀'"));
+    assert_eq!(stmts[4].to_ascii_uppercase(), "COMMIT");
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        let tmp = TempDir::new().unwrap();
+        let db_path = tmp.path().join("multi_stmt.db");
+        let db_url = format!("sqlite://{}?mode=rwc", db_path.display());
+        let pool = SqlitePoolOptions::new().connect(&db_url).await.unwrap();
+        sqlx::query("CREATE TABLE departments (id INTEGER PRIMARY KEY, name TEXT, loc TEXT)")
+            .execute(&pool)
+            .await
+            .unwrap();
+        pool.close().await;
+
+        let store = ConfigStore::with_dir(tmp.path()).unwrap();
+
+        let mut profile = ConnectionProfile::new_template(DatabaseKind::Sqlite);
+        profile.name = "multi_sqlite".to_string();
+        profile.database = db_path.to_string_lossy().to_string();
+
+        let driver = connect_driver(&profile).await.unwrap();
+        driver.set_auto_commit(false).await.unwrap();
+
+        let mut app = App::new(store);
+        app.screen = Screen::Workspace;
+        app.active_profile = Some(profile);
+        app.driver = Some(driver.clone());
+        app.editor_mut().set_text(script);
+
+        // Alt+R / RunAll 실행
+        app.handle_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::ALT));
+        assert!(app.is_busy);
+
+        // 비동기 완료 대기
+        for _ in 0..50 {
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            app.process_async_events();
+            if !app.is_busy {
+                break;
+            }
+        }
+        assert!(!app.is_busy);
+        assert!(matches!(app.modal, ModalState::None), "unexpected modal: {:?}", app.modal);
+        let res = app.query_result.as_ref().expect("expected QueryResult");
+        assert_eq!(res.affected_rows, 4);
+
+        let verify = driver
+            .execute_query("SELECT COUNT(*) FROM departments")
+            .await
+            .unwrap();
+        assert_eq!(verify.rows[0][0], "4");
+    });
+}
+
+#[test]
 #[ignore]
 fn generate_demo_svg() {
     use ratatui::style::Color;

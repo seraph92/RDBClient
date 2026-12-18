@@ -260,70 +260,7 @@ impl SqlEditorState {
         cursor_byte = cursor_byte.min(full.len());
 
         // 세미콜론(;) 기준으로 문장 범위 (start, end) 수집 (문자열/주석 내부 ';' 무시)
-        let bytes = full.as_bytes();
-        let mut spans: Vec<(usize, usize)> = Vec::new();
-        let mut stmt_start = 0usize;
-        let mut i = 0usize;
-
-        while i < bytes.len() {
-            let b = bytes[i];
-            // 줄 주석 --
-            if b == b'-' && bytes.get(i + 1) == Some(&b'-') {
-                while i < bytes.len() && bytes[i] != b'\n' {
-                    i += 1;
-                }
-                continue;
-            }
-            // 블록 주석 /* ... */
-            if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-                i += 2;
-                while i + 1 < bytes.len() && !(bytes[i] == b'*' && bytes[i + 1] == b'/') {
-                    i += 1;
-                }
-                i = (i + 2).min(bytes.len());
-                continue;
-            }
-            // 문자열 '...'
-            if b == b'\'' {
-                i += 1;
-                while i < bytes.len() {
-                    if bytes[i] == b'\'' {
-                        if bytes.get(i + 1) == Some(&b'\'') {
-                            i += 2;
-                            continue;
-                        }
-                        i += 1;
-                        break;
-                    }
-                    i += 1;
-                }
-                continue;
-            }
-            // 따옴표 식별자 "..." 또는 `...`
-            if b == b'"' || b == b'`' {
-                let q = b;
-                i += 1;
-                while i < bytes.len() {
-                    if bytes[i] == q {
-                        i += 1;
-                        break;
-                    }
-                    i += 1;
-                }
-                continue;
-            }
-            if b == b';' {
-                let slice = &full[stmt_start..i];
-                if !slice.trim().is_empty() {
-                    spans.push((stmt_start, i + 1));
-                }
-                stmt_start = i + 1;
-            }
-            i += 1;
-        }
-        if stmt_start < full.len() && !full[stmt_start..].trim().is_empty() {
-            spans.push((stmt_start, full.len()));
-        }
+        let spans = crate::db::sql_statement_spans(&full);
 
         if spans.is_empty() {
             return String::new();

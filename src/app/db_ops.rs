@@ -487,7 +487,8 @@ impl App {
     }
 
     pub(super) fn run_sql_with_guard(&mut self, sql: String, empty_msg: &str) {
-        if sql.trim().is_empty() {
+        let stmts = crate::db::split_sql_statements(&sql);
+        if stmts.is_empty() {
             self.status_message = empty_msg.to_string();
             return;
         }
@@ -496,7 +497,7 @@ impl App {
             .as_ref()
             .map(|p| p.read_only)
             .unwrap_or(false);
-        if is_read_only && !is_select_like_query(&sql) {
+        if is_read_only && stmts.iter().any(|s| !is_select_like_query(s)) {
             self.modal = ModalState::Message {
                 title: tr(self.settings.language, "읽기 전용 차단", "Read-Only Blocked")
                     .to_string(),
@@ -524,6 +525,10 @@ impl App {
         let Some(driver) = self.driver.clone() else {
             return;
         };
+        let stmts = crate::db::split_sql_statements(sql);
+        if stmts.is_empty() {
+            return;
+        }
         if let Ok(updated) = self.config_store.append_history(sql, 50) {
             self.history = updated;
         }
@@ -534,30 +539,125 @@ impl App {
             .unwrap_or(DatabaseKind::Sqlite);
         let page_size = self.result_page_size;
 
-        if let Some(paged_sql) = build_paged_query(kind, sql, 0, page_size) {
-            self.paged_sql_base = Some(sql.to_string());
-            self.result_page = 0;
-            self.result_jump_last_row = false;
-            self.spawn_paged_query(driver, paged_sql, page_size);
-        } else {
-            self.paged_sql_base = None;
-            self.result_page = 0;
-            self.result_jump_last_row = false;
-            let sql_owned = sql.to_string();
-            self.is_busy = true;
-            self.status_message = "SQL 실행 중...".to_string();
-            let tx = self.async_tx.clone();
-            self.busy_abort = Some(tokio::spawn(async move {
-                match driver.execute_query(&sql_owned).await {
-                    Ok(res) => {
-                        let _ = tx.send(AsyncEvent::QueryFinished(res));
-                    }
-                    Err(e) => {
-                        let _ = tx.send(AsyncEvent::DbError(format!("{:#}", e)));
+        if stmts.len() == 1 {
+            let single = &stmts[0];
+            if let Some(is_commit) = parse_tx_control(single) {
+                self.paged_sql_base = None;
+                self.result_page = 0;
+                self.result_jump_last_row = false;
+                self.is_busy = true;
+                self.status_message = if is_commit {
+                    "COMMIT 실행 중...".to_string()
+                } else {
+                    "ROLLBACK 실행 중...".to_string()
+                };
+                let tx = self.async_tx.clone();
+                self.busy_abort = Some(
+                    tokio::spawn(async move {
+                        let start = std::time::Instant::now();
+                        let res = if is_commit {
+                            driver.commit().await
+                        } else {
+                            driver.rollback().await
+                        };
+                        match res {
+                            Ok(()) => {
+                                let _ = tx.send(AsyncEvent::QueryFinished(
+                                    QueryResult::empty_dml(0, start.elapsed().as_millis()),
+                                ));
+                            }
+                            Err(e) => {
+                                let _ = tx.send(AsyncEvent::DbError(format!("{:#}", e)));
+                            }
+                        }
+                    })
+                    .abort_handle(),
+                );
+                return;
+            }
+
+            if let Some(paged_sql) = build_paged_query(kind, single, 0, page_size) {
+                self.paged_sql_base = Some(single.clone());
+                self.result_page = 0;
+                self.result_jump_last_row = false;
+                self.spawn_paged_query(driver, paged_sql, page_size);
+            } else {
+                self.paged_sql_base = None;
+                self.result_page = 0;
+                self.result_jump_last_row = false;
+                let sql_owned = single.clone();
+                self.is_busy = true;
+                self.status_message = "SQL 실행 중...".to_string();
+                let tx = self.async_tx.clone();
+                self.busy_abort = Some(
+                    tokio::spawn(async move {
+                        match driver.execute_query(&sql_owned).await {
+                            Ok(res) => {
+                                let _ = tx.send(AsyncEvent::QueryFinished(res));
+                            }
+                            Err(e) => {
+                                let _ = tx.send(AsyncEvent::DbError(format!("{:#}", e)));
+                            }
+                        }
+                    })
+                    .abort_handle(),
+                );
+            }
+            return;
+        }
+
+        // 여러 문장(; 구분) 순차 실행
+        self.paged_sql_base = None;
+        self.result_page = 0;
+        self.result_jump_last_row = false;
+        self.is_busy = true;
+        self.status_message = format!("SQL {}개 문장 실행 중...", stmts.len());
+        let tx = self.async_tx.clone();
+        self.busy_abort = Some(
+            tokio::spawn(async move {
+                let total_start = std::time::Instant::now();
+                let mut total_affected: u64 = 0;
+                let mut last_result: Option<QueryResult> = None;
+
+                for (idx, stmt) in stmts.into_iter().enumerate() {
+                    let res = match parse_tx_control(&stmt) {
+                        Some(true) => driver
+                            .commit()
+                            .await
+                            .map(|()| QueryResult::empty_dml(0, 0)),
+                        Some(false) => driver
+                            .rollback()
+                            .await
+                            .map(|()| QueryResult::empty_dml(0, 0)),
+                        None => driver.execute_query(&stmt).await,
+                    };
+                    match res {
+                        Ok(r) => {
+                            if !r.is_select {
+                                total_affected += r.affected_rows;
+                            }
+                            last_result = Some(r);
+                        }
+                        Err(e) => {
+                            let _ = tx.send(AsyncEvent::DbError(format!(
+                                "문장 #{} 실행 오류: {:#}",
+                                idx + 1,
+                                e
+                            )));
+                            return;
+                        }
                     }
                 }
-            }).abort_handle());
-        }
+
+                let mut final_res = last_result.unwrap_or_else(|| QueryResult::empty_dml(0, 0));
+                if !final_res.is_select {
+                    final_res.affected_rows = total_affected;
+                }
+                final_res.elapsed_ms = total_start.elapsed().as_millis();
+                let _ = tx.send(AsyncEvent::QueryFinished(final_res));
+            })
+            .abort_handle(),
+        );
     }
 
     pub fn load_result_page(&mut self, page: usize, jump_last_row: bool) {
@@ -660,5 +760,21 @@ impl App {
                 };
             }
         }
+    }
+}
+
+fn parse_tx_control(stmt: &str) -> Option<bool> {
+    let cleaned = crate::db::strip_leading_comments(stmt)
+        .trim()
+        .trim_end_matches(';')
+        .trim();
+    if cleaned.eq_ignore_ascii_case("COMMIT") || cleaned.eq_ignore_ascii_case("COMMIT WORK") {
+        Some(true)
+    } else if cleaned.eq_ignore_ascii_case("ROLLBACK")
+        || cleaned.eq_ignore_ascii_case("ROLLBACK WORK")
+    {
+        Some(false)
+    } else {
+        None
     }
 }
