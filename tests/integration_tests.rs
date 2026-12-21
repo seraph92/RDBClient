@@ -2226,7 +2226,55 @@ fn test_updater_semver_and_update_prompt_modal() {
 
     assert_eq!(
         parse_args(["rdbclient".to_string(), "--update".to_string()]).unwrap(),
-        CliAction::Update
+        CliAction::Update {
+            check_only: false,
+            list: false,
+            force: false,
+            version: None,
+        }
+    );
+    assert_eq!(
+        parse_args([
+            "rdbclient".to_string(),
+            "update".to_string(),
+            "--check".to_string(),
+        ])
+        .unwrap(),
+        CliAction::Update {
+            check_only: true,
+            list: false,
+            force: false,
+            version: None,
+        }
+    );
+    assert_eq!(
+        parse_args([
+            "rdbclient".to_string(),
+            "update".to_string(),
+            "-l".to_string(),
+        ])
+        .unwrap(),
+        CliAction::Update {
+            check_only: false,
+            list: true,
+            force: false,
+            version: None,
+        }
+    );
+    assert_eq!(
+        parse_args([
+            "rdbclient".to_string(),
+            "update".to_string(),
+            "v0.2.1".to_string(),
+            "--force".to_string(),
+        ])
+        .unwrap(),
+        CliAction::Update {
+            check_only: false,
+            list: false,
+            force: true,
+            version: Some("v0.2.1".to_string()),
+        }
     );
 
     let tmp = TempDir::new().unwrap();
@@ -2236,6 +2284,7 @@ fn test_updater_semver_and_update_prompt_modal() {
         version: "v9.9.9".to_string(),
         asset_name: "rdbclient-aarch64-apple-darwin.tar.gz".to_string(),
         download_url: "https://example.com/rdbclient.tar.gz".to_string(),
+        checksum_url: Some("https://example.com/rdbclient.tar.gz.sha256".to_string()),
     }));
     app.process_async_events();
     assert!(matches!(app.modal, ModalState::UpdatePrompt { .. }));
@@ -2245,7 +2294,20 @@ fn test_updater_semver_and_update_prompt_modal() {
     let mut terminal = Terminal::new(backend).unwrap();
     terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
 
-    // 'n' 선택 시 업데이트 건너뛰기
+    // 'y' 선택 시 pending_update 설정 (main.rs에서 터미널 복원 후 다운로드·exec 재시작)
+    app.handle_key(key(KeyCode::Char('y')));
+    assert!(app.pending_update.is_some());
+    assert!(matches!(app.modal, ModalState::None));
+
+    // 다시 모달 표시 후 'n' 선택 시 업데이트 건너뛰기
+    let _ = app.async_tx.send(AsyncEvent::UpdateAvailable(UpdateInfo {
+        version: "v9.9.9".to_string(),
+        asset_name: "rdbclient-aarch64-apple-darwin.tar.gz".to_string(),
+        download_url: "https://example.com/rdbclient.tar.gz".to_string(),
+        checksum_url: None,
+    }));
+    app.process_async_events();
+    assert!(matches!(app.modal, ModalState::UpdatePrompt { .. }));
     app.handle_key(key(KeyCode::Char('n')));
     assert!(matches!(app.modal, ModalState::None));
 }

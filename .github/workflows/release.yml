@@ -89,6 +89,16 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Generate SHA-256 checksums
+        shell: bash
+        run: |
+          cd artifacts
+          for f in rdbclient-*.tar.gz rdbclient-*.zip; do
+            [[ -f "$f" ]] || continue
+            sha256sum "$f" > "${f}.sha256"
+          done
+          ls -la
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:

@@ -28,7 +28,7 @@
 - **결과 그리드**: 결과 내 검색(`/` · `n`/`N`), 컬럼 정렬(`s`), 행 상세 보기 및 JSON 포맷(`Enter`), 행/단일 셀 복사(`y`/`Y`/`Alt+C`/드래그), CSV·JSON 내보내기(`x`, 경로 선택 다이얼로그 지원)
 - **Antigravity / SSH 터미널 호환**: `OSC 52` + `tmux` 패스스루 + 로컬 OS 클립보드(`pbcopy` / `wl-copy` / `xclip` / `clip`) 및 `F12` 터미널 마우스 선택 모드 전환
 - **SSH 터널링**: 연결 프로필별 `ssh -N -L` 로컬 포트 포워딩 지원
-- **자동 업데이트 확인**: TUI 실행 시 GitHub Releases 최신 버전을 확인해 `y` 선택 시 바이너리를 자동 다운로드·교체(`rdbclient --update` CLI 명령도 지원)
+- **자동 업데이트 & 롤백**: TUI 실행 시 백그라운드에서 GitHub Releases 최신 버전을 확인하고, `y` 선택 시 SHA-256 검증 후 바이너리를 교체하고 즉시 재시작합니다(`rdbclient update`, `--check`, `--list`, `<VERSION>`, `--force` 지원).
 - **다국어 & 키맵 프리셋**: 한국어/영어 UI, `Antigravity Remote`, `macOS`, `Linux`, `Windows`, 사용자 지정 단축키 지원
 
 ## 설치 및 제거
@@ -36,13 +36,23 @@
 ### macOS / Linux
 ```bash
 # GitHub Releases 프리빌드 바이너리 원라인 설치 (Rust 설치 불필요)
-curl -fsSL https://raw.githubusercontent.com/seraph92/RDBClient/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/seraph92/RDBClient/main/install.sh | bash
 
-# 또는 저장소 클론 후 로컬 빌드 설치 (~/.local/bin)
-./scripts/install.sh
+# 또는 저장소 클론 후 로컬 빌드 설치 (/usr/local/bin 또는 ~/.local/bin 자동 선택)
+./install.sh
 
-# 시스템 전역 설치 (/usr/local/bin)
-./scripts/install.sh --system
+# 설치 경로 직접 지정 / 시스템 전역 설치
+./install.sh /opt/bin
+./install.sh --system
+```
+
+자체 업데이트 및 특정 버전 롤백:
+```bash
+rdbclient update            # 최신 릴리즈로 업데이트
+rdbclient update --check    # 업데이트 가능 여부만 확인
+rdbclient update --list     # 게시된 릴리즈 목록 확인
+rdbclient update v0.2.1     # 특정 과거/지정 버전으로 교체·롤백
+rdbclient update --force    # 동일 버전이어도 강제 재설치
 ```
 
 제거:

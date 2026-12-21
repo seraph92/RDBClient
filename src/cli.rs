@@ -32,7 +32,12 @@ impl OutputFormat {
 pub enum CliAction {
     Help,
     Version,
-    Update,
+    Update {
+        check_only: bool,
+        list: bool,
+        force: bool,
+        version: Option<String>,
+    },
     ListConnections,
     RunQuery {
         connection: Option<String>,
@@ -41,6 +46,45 @@ pub enum CliAction {
         format: OutputFormat,
         no_header: bool,
     },
+}
+
+fn parse_update_args<I>(it: &mut I) -> Result<CliAction>
+where
+    I: Iterator<Item = String>,
+{
+    let mut check_only = false;
+    let mut list = false;
+    let mut force = false;
+    let mut version: Option<String> = None;
+
+    for arg in it.by_ref() {
+        match arg.as_str() {
+            "-h" | "--help" => return Ok(CliAction::Help),
+            "--check" => check_only = true,
+            "-l" | "--list" => list = true,
+            "--force" => force = true,
+            other if other.starts_with('-') => {
+                return Err(anyhow!(
+                    "Unknown update option '{other}'. Run 'rdbclient --help' for usage."
+                ));
+            }
+            other => {
+                if version.is_some() {
+                    return Err(anyhow!(
+                        "Unexpected extra version argument '{other}'. Specify only one version."
+                    ));
+                }
+                version = Some(other.to_string());
+            }
+        }
+    }
+
+    Ok(CliAction::Update {
+        check_only,
+        list,
+        force,
+        version,
+    })
 }
 
 pub fn parse_args<I>(args: I) -> Result<CliAction>
@@ -59,7 +103,7 @@ where
         match arg.as_str() {
             "-h" | "--help" => return Ok(CliAction::Help),
             "-V" | "--version" => return Ok(CliAction::Version),
-            "--update" | "update" => return Ok(CliAction::Update),
+            "--update" | "update" => return parse_update_args(&mut it),
             "-l" | "--list-connections" => list_connections = true,
             "--no-header" | "-N" => no_header = true,
             "-c" | "--connection" => {
@@ -115,6 +159,7 @@ pub fn help_text() -> &'static str {
         "USAGE:\n",
         "  rdbclient                          Launch interactive TUI\n",
         "  rdbclient --list-connections       List saved connection profiles\n",
+        "  rdbclient update [OPTIONS] [VER]   Update to latest or switch/rollback to a release\n",
         "  rdbclient -c <NAME|ID> -q <SQL>    Execute SQL and print results to stdout\n",
         "  rdbclient -c <NAME|ID> -f <FILE>   Execute .sql file and print results to stdout\n\n",
         "OPTIONS:\n",
@@ -124,9 +169,15 @@ pub fn help_text() -> &'static str {
         "  -f, --file <PATH>                  Path to .sql file to execute\n",
         "      --format <FORMAT>              Output format: table (default), csv, json, tsv\n",
         "  -N, --no-header                    Omit column header row (table, csv, tsv)\n",
-        "      --update                       Check for updates and install latest release\n",
+        "      --update                       Alias for 'rdbclient update'\n",
         "  -h, --help                         Print help\n",
-        "  -V, --version                      Print version\n"
+        "  -V, --version                      Print version\n\n",
+        "UPDATE OPTIONS:\n",
+        "  rdbclient update                   Download and install latest release if newer\n",
+        "  rdbclient update --check           Check whether a newer release is available\n",
+        "  rdbclient update --list (-l)       List published GitHub releases\n",
+        "  rdbclient update <VERSION>         Install/rollback to a specific version (e.g. v0.2.1)\n",
+        "  rdbclient update --force           Reinstall even if already on the target version\n"
     )
 }
 
@@ -153,11 +204,7 @@ pub fn find_profile<'a>(
     profiles
         .iter()
         .find(|p| p.id == sel || p.name == sel)
-        .or_else(|| {
-            profiles
-                .iter()
-                .find(|p| p.name.eq_ignore_ascii_case(sel))
-        })
+        .or_else(|| profiles.iter().find(|p| p.name.eq_ignore_ascii_case(sel)))
         .ok_or_else(|| anyhow!("Saved connection '{sel}' not found."))
 }
 
@@ -302,20 +349,103 @@ pub async fn run_cli_with_store(action: CliAction, store: &ConfigStore) -> Resul
             writeln!(stdout, "rdbclient {}", env!("CARGO_PKG_VERSION"))?;
             Ok(())
         }
-        CliAction::Update => {
+        CliAction::Update {
+            check_only,
+            list,
+            force,
+            version,
+        } => {
+            if list {
+                let releases = crate::updater::list_releases().await?;
+                if releases.is_empty() {
+                    writeln!(stdout, "No releases found.")?;
+                    return Ok(());
+                }
+                let current_tag = format!("v{}", crate::updater::CURRENT_VERSION);
+                for rel in releases {
+                    let marker = if rel.tag_name == current_tag {
+                        " (current)"
+                    } else {
+                        ""
+                    };
+                    let pre = if rel.prerelease { " [prerelease]" } else { "" };
+                    let date = rel
+                        .published_at
+                        .as_deref()
+                        .map(|d| format!("  {d}"))
+                        .unwrap_or_default();
+                    writeln!(stdout, "{}{date}{pre}{marker}", rel.tag_name)?;
+                }
+                return Ok(());
+            }
+
+            if let Some(target_ver) = version {
+                let tag = crate::updater::normalize_version_tag(&target_ver);
+                let current_tag = format!("v{}", crate::updater::CURRENT_VERSION);
+                if check_only {
+                    let info = crate::updater::fetch_release_by_tag(&tag).await?;
+                    writeln!(
+                        stdout,
+                        "Release {} is available (asset: {}, current: {current_tag}).",
+                        info.version, info.asset_name
+                    )?;
+                    return Ok(());
+                }
+                if !force && tag == current_tag {
+                    writeln!(
+                        stdout,
+                        "Already on version {current_tag}. Use --force to reinstall."
+                    )?;
+                    return Ok(());
+                }
+                writeln!(stdout, "Fetching release {tag}...")?;
+                let info = crate::updater::fetch_release_by_tag(&tag).await?;
+                writeln!(
+                    stdout,
+                    "Downloading {} ({})...",
+                    info.version, info.asset_name
+                )?;
+                let ver = crate::updater::download_and_install(&info).await?;
+                writeln!(stdout, "Installed version {ver} successfully.")?;
+                return Ok(());
+            }
+
             writeln!(
                 stdout,
                 "Checking for updates (current: v{})...",
                 crate::updater::CURRENT_VERSION
             )?;
-            let Some(info) = crate::updater::check_latest_release().await else {
+            let info = crate::updater::fetch_latest_release().await?;
+            let has_newer =
+                crate::updater::is_newer_version(&info.version, crate::updater::CURRENT_VERSION);
+
+            if check_only {
+                if has_newer {
+                    writeln!(
+                        stdout,
+                        "Update available: {} (current: v{}). Run 'rdbclient update' to install.",
+                        info.version,
+                        crate::updater::CURRENT_VERSION
+                    )?;
+                } else {
+                    writeln!(
+                        stdout,
+                        "Already on the latest version (v{}).",
+                        crate::updater::CURRENT_VERSION
+                    )?;
+                }
+                return Ok(());
+            }
+
+            if !force && !has_newer {
                 writeln!(
                     stdout,
-                    "Already on the latest version (v{}).",
+                    "Already on the latest version (v{}). Use --force to reinstall.",
                     crate::updater::CURRENT_VERSION
                 )?;
                 return Ok(());
-            };
+            }
+
             writeln!(
                 stdout,
                 "Downloading {} ({})...",

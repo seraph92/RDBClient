@@ -5,8 +5,8 @@ use super::*;
 impl App {
     pub fn start_update_check(&self) {
         let tx = self.async_tx.clone();
-        tokio::spawn(async move {
-            if let Some(info) = crate::updater::check_latest_release().await {
+        std::thread::spawn(move || {
+            if let Some(info) = crate::updater::check_latest_release_blocking() {
                 let _ = tx.send(AsyncEvent::UpdateAvailable(info));
             }
         });

@@ -28,7 +28,7 @@ A cross-platform, beginner-friendly yet VIM-capable terminal-based multi-RDB cli
 - **Results Grid**: In-grid search (`/` · `n`/`N`), column sorting (`s`), Row Detail popup with JSON pretty-printing (`Enter`), row/cell copy (`y`/`Y`/`Alt+C`/mouse drag), and CSV/JSON export (`x` with Save Path Picker dialog).
 - **Antigravity / SSH Terminal Friendly**: `OSC 52` + `tmux` passthrough + local OS clipboard (`pbcopy` / `wl-copy` / `xclip` / `clip`), plus `F12` toggle between App Mouse Capture and Terminal Native Mouse Selection.
 - **SSH Tunneling**: Built-in `ssh -N -L` local port forwarding per connection profile.
-- **Auto-Update Check**: Checks GitHub Releases on TUI startup and prompts to download & install the latest binary (`y` / `n`), or update anytime via `rdbclient --update`.
+- **Auto-Update & Rollback**: Checks GitHub Releases asynchronously on TUI startup and prompts to download, verify SHA-256, and restart in place (`y` / `n`), or manage versions via `rdbclient update` (`--check`, `--list`, `<VERSION>`, `--force`).
 - **Bilingual UI & Keymap Presets**: English / Korean UI and `Antigravity Remote`, `macOS`, `Linux`, `Windows`, or custom keybindings.
 
 ## Installation & Uninstallation
@@ -36,13 +36,23 @@ A cross-platform, beginner-friendly yet VIM-capable terminal-based multi-RDB cli
 ### macOS / Linux
 ```bash
 # Quick one-line install from GitHub Releases (no Rust toolchain required)
-curl -fsSL https://raw.githubusercontent.com/seraph92/RDBClient/main/scripts/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/seraph92/RDBClient/main/install.sh | bash
 
-# Or build and install from local clone (~/.local/bin)
-./scripts/install.sh
+# Or build and install from local clone (auto-selects /usr/local/bin or ~/.local/bin)
+./install.sh
 
-# System-wide install (/usr/local/bin)
-./scripts/install.sh --system
+# Install to a custom directory or system-wide
+./install.sh /opt/bin
+./install.sh --system
+```
+
+Self-update & rollback:
+```bash
+rdbclient update            # Update to the latest release
+rdbclient update --check    # Check if a newer release is available
+rdbclient update --list     # List published releases
+rdbclient update v0.2.1     # Switch/rollback to a specific version
+rdbclient update --force    # Reinstall even on the same version
 ```
 
 Uninstall:

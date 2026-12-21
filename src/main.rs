@@ -62,6 +62,35 @@ async fn run_event_loop(
     let mut last_mouse_capture = app.mouse_capture;
     loop {
         app.process_async_events();
+
+        if let Some(info) = app.pending_update.take() {
+            let _ = restore_terminal();
+            let _ = terminal.show_cursor();
+            println!(
+                "Downloading and installing {} ({})...",
+                info.version, info.asset_name
+            );
+            match rdbclient::updater::download_and_install(&info).await {
+                Ok(ver) => {
+                    println!("Updated to {ver}. Restarting...");
+                    exec_restart()?;
+                    break;
+                }
+                Err(e) => {
+                    eprintln!("\nUpdate failed: {e:#}");
+                    eprint!("Press Enter to return to RDBClient...");
+                    let _ = io::Write::flush(&mut io::stderr());
+                    let mut line = String::new();
+                    let _ = io::stdin().read_line(&mut line);
+
+                    reenter_terminal(app.mouse_capture)?;
+                    terminal.clear()?;
+                    last_mouse_capture = app.mouse_capture;
+                    app.status_message = "Update failed.".to_string();
+                }
+            }
+        }
+
         if app.mouse_capture != last_mouse_capture {
             if app.mouse_capture {
                 let _ = execute!(io::stdout(), EnableMouseCapture);
@@ -89,6 +118,36 @@ async fn run_event_loop(
         }
     }
     Ok(())
+}
+
+fn reenter_terminal(mouse_capture: bool) -> Result<()> {
+    enable_raw_mode()?;
+    let mut stdout = io::stdout();
+    execute!(stdout, EnterAlternateScreen)?;
+    if mouse_capture {
+        execute!(stdout, EnableMouseCapture)?;
+    }
+    let _ = execute!(
+        stdout,
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+    );
+    Ok(())
+}
+
+fn exec_restart() -> Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let exe = std::env::current_exe()?;
+        let args: Vec<_> = std::env::args_os().skip(1).collect();
+        let err = std::process::Command::new(exe).args(args).exec();
+        return Err(anyhow::anyhow!("Failed to restart updated binary: {err}"));
+    }
+    #[cfg(not(unix))]
+    {
+        println!("Please restart RDBClient to use the new version.");
+        Ok(())
+    }
 }
 
 fn restore_terminal() -> Result<()> {

@@ -1034,11 +1034,14 @@ fn draw_update_prompt(
     let current = format!("v{}", crate::updater::CURRENT_VERSION);
     let lines = vec![
         Line::from(Span::styled(
-            tr(
-                lang,
-                "새로운 RDBClient 버전이 출시되었습니다!",
-                "A new version of RDBClient is available!",
-            ),
+            match lang {
+                crate::config::Language::Ko => {
+                    format!("새 버전 {version}이 있습니다. 다운로드 후 재시작할까요?")
+                }
+                crate::config::Language::En => {
+                    format!("New version {version} is available. Download and restart?")
+                }
+            },
             Style::default().fg(COLOR_ACCENT).add_modifier(Modifier::BOLD),
         )),
         Line::from(""),
@@ -1057,8 +1060,8 @@ fn draw_update_prompt(
         Line::from(Span::styled(
             tr(
                 lang,
-                "지금 다운로드하여 업데이트하시겠습니까?  [y / Enter] 업데이트   [n / Esc] 나중에",
-                "Download and install update now?  [y / Enter] Update   [n / Esc] Later",
+                "[y / Enter] 다운로드 및 재시작   [n / Esc] 나중에",
+                "[y / Enter] Download & Restart   [n / Esc] Later",
             ),
             Style::default().fg(COLOR_FOCUS).add_modifier(Modifier::BOLD),
         )),

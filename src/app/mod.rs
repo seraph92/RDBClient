@@ -410,6 +410,7 @@ pub enum ModalState {
         version: String,
         asset_name: String,
         download_url: String,
+        checksum_url: Option<String>,
     },
     Message { title: String, body: String, is_error: bool },
 }
@@ -521,6 +522,7 @@ pub struct App {
     pub vim_search_hidden: bool,
     pub is_busy: bool,
     pub busy_abort: Option<tokio::task::AbortHandle>,
+    pub pending_update: Option<crate::updater::UpdateInfo>,
 
     pub async_tx: mpsc::UnboundedSender<AsyncEvent>,
     pub async_rx: mpsc::UnboundedReceiver<AsyncEvent>,
@@ -601,6 +603,7 @@ impl App {
             vim_search_hidden: false,
             is_busy: false,
             busy_abort: None,
+            pending_update: None,
             async_tx,
             async_rx,
         }
@@ -1040,6 +1043,7 @@ impl App {
                             version: info.version,
                             asset_name: info.asset_name,
                             download_url: info.download_url,
+                            checksum_url: info.checksum_url,
                         };
                     }
                 }
