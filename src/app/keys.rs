@@ -46,6 +46,7 @@ impl App {
             if !capturing {
                 self.mouse_capture = !self.mouse_capture;
                 self.mouse_dragging = false;
+                self.resize_drag = None;
                 self.status_message = if self.mouse_capture {
                     tr(
                         self.settings.language,

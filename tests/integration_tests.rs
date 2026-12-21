@@ -2551,3 +2551,96 @@ fn generate_demo_svg() {
     svg.push_str("</svg>\n");
     std::fs::write("docs/demo.svg", svg).unwrap();
 }
+
+#[test]
+fn test_mouse_drag_resizes_explorer_and_editor_results_panes() {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    use rdbclient::app::ResizeDrag;
+
+    let tmp = TempDir::new().unwrap();
+    let store = ConfigStore::with_dir(tmp.path()).unwrap();
+    let mut app = App::new(store);
+    app.screen = Screen::Workspace;
+
+    let backend = TestBackend::new(100, 40);
+    let mut terminal = Terminal::new(backend).unwrap();
+    terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
+
+    let init_exp_w = app.layout_rects.explorer.width;
+    let init_ed_h = app.layout_rects.main_panel.height;
+    let seam_x = app.layout_rects.explorer.right();
+    let body_mid_y = app.layout_rects.workspace_body.y + 5;
+
+    // 1. 탐색기 우측 경계선 드래그로 폭 확대 (40%)
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: seam_x,
+        row: body_mid_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.resize_drag, Some(ResizeDrag::ExplorerWidth));
+
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: 40,
+        row: body_mid_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.explorer_width_pct, 40);
+
+    // 최대치 클램프(60%) 확인
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: 95,
+        row: body_mid_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.explorer_width_pct, 60);
+
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: 40,
+        row: body_mid_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Up(MouseButton::Left),
+        column: 40,
+        row: body_mid_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.resize_drag, None);
+
+    terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
+    assert!(app.layout_rects.explorer.width > init_exp_w);
+
+    // 2. 에디터/결과 수평 경계선 드래그로 높이 조절
+    let seam_y = app.layout_rects.results.y;
+    let right_mid_x = app.layout_rects.right_panel.x + 10;
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column: right_mid_x,
+        row: seam_y,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.resize_drag, Some(ResizeDrag::EditorHeight));
+
+    let target_row = app.layout_rects.right_panel.y + 26;
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Drag(MouseButton::Left),
+        column: right_mid_x,
+        row: target_row,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert!(app.editor_height_pct > 46);
+    app.handle_mouse(MouseEvent {
+        kind: MouseEventKind::Up(MouseButton::Left),
+        column: right_mid_x,
+        row: target_row,
+        modifiers: KeyModifiers::NONE,
+    });
+    assert_eq!(app.resize_drag, None);
+
+    terminal.draw(|f| ui::draw(f, &mut app)).unwrap();
+    assert!(app.layout_rects.main_panel.height > init_ed_h);
+}

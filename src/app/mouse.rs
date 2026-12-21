@@ -59,6 +59,35 @@ impl App {
         match mouse.kind {
             MouseEventKind::Down(MouseButton::Left) => {
                 self.mouse_dragging = false;
+                self.resize_drag = None;
+
+                // 패널 경계선(탐색기 우측 경계 / 에디터·결과 수평 경계) 드래그 리사이즈 우선 판정
+                let body = self.layout_rects.workspace_body;
+                let explorer = self.layout_rects.explorer;
+                let right = self.layout_rects.right_panel;
+                let main_panel = self.layout_rects.main_panel;
+                let results = self.layout_rects.results;
+
+                if explorer.width > 0
+                    && body.height > 0
+                    && row >= body.y
+                    && row < body.bottom()
+                    && (col == explorer.right().saturating_sub(1) || col == explorer.right())
+                {
+                    self.resize_drag = Some(ResizeDrag::ExplorerWidth);
+                    return;
+                }
+                if right.width > 0
+                    && main_panel.height > 0
+                    && results.height > 0
+                    && col >= right.x
+                    && col < right.right()
+                    && (row == main_panel.bottom().saturating_sub(1) || row == results.y)
+                {
+                    self.resize_drag = Some(ResizeDrag::EditorHeight);
+                    return;
+                }
+
                 if rect_contains(self.layout_rects.explorer, col, row) {
                     self.focus = FocusPane::Explorer;
                     let inner_y = self.layout_rects.explorer.y + 1;
@@ -94,6 +123,45 @@ impl App {
                 }
             }
             MouseEventKind::Drag(MouseButton::Left) => {
+                if let Some(drag) = self.resize_drag {
+                    match drag {
+                        ResizeDrag::ExplorerWidth => {
+                            let body = self.layout_rects.workspace_body;
+                            if body.width > 0 {
+                                let pct = ((col.saturating_sub(body.x) as u32) * 100
+                                    / body.width as u32)
+                                    .clamp(12, 60) as u16;
+                                self.explorer_width_pct = pct;
+                                self.status_message = match self.settings.language {
+                                    crate::config::Language::Ko => {
+                                        format!("탐색기 폭: {pct}%")
+                                    }
+                                    crate::config::Language::En => {
+                                        format!("Explorer width: {pct}%")
+                                    }
+                                };
+                            }
+                        }
+                        ResizeDrag::EditorHeight => {
+                            let right = self.layout_rects.right_panel;
+                            if right.height > 0 {
+                                let pct = ((row.saturating_sub(right.y) as u32) * 100
+                                    / right.height as u32)
+                                    .clamp(15, 85) as u16;
+                                self.editor_height_pct = pct;
+                                self.status_message = match self.settings.language {
+                                    crate::config::Language::Ko => {
+                                        format!("에디터/결과 높이: {pct}% / {}%", 100 - pct)
+                                    }
+                                    crate::config::Language::En => {
+                                        format!("Editor/Results height: {pct}% / {}%", 100 - pct)
+                                    }
+                                };
+                            }
+                        }
+                    }
+                    return;
+                }
                 if !self.mouse_dragging {
                     return;
                 }
@@ -112,6 +180,9 @@ impl App {
                 }
             }
             MouseEventKind::Up(MouseButton::Left) => {
+                if self.resize_drag.take().is_some() {
+                    return;
+                }
                 if !self.mouse_dragging {
                     return;
                 }

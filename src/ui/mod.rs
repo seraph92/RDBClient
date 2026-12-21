@@ -78,17 +78,27 @@ fn draw_workspace(f: &mut Frame, app: &mut App, area: Rect) {
 
     draw_top_bar(f, app, outer[0]);
 
+    let exp_pct = app.explorer_width_pct.clamp(12, 60);
     let body = Layout::default()
         .direction(Direction::Horizontal)
-        .constraints([Constraint::Percentage(26), Constraint::Percentage(74)])
+        .constraints([
+            Constraint::Percentage(exp_pct),
+            Constraint::Percentage(100 - exp_pct),
+        ])
         .split(outer[1]);
 
+    app.layout_rects.workspace_body = outer[1];
     app.layout_rects.explorer = body[0];
+    app.layout_rects.right_panel = body[1];
     explorer::draw(f, app, body[0]);
 
+    let ed_pct = app.editor_height_pct.clamp(15, 85);
     let right = Layout::default()
         .direction(Direction::Vertical)
-        .constraints([Constraint::Percentage(46), Constraint::Percentage(54)])
+        .constraints([
+            Constraint::Percentage(ed_pct),
+            Constraint::Percentage(100 - ed_pct),
+        ])
         .split(body[1]);
 
     app.layout_rects.main_panel = right[0];

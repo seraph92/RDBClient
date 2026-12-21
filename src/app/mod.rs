@@ -441,8 +441,16 @@ pub enum AsyncEvent {
     DbError(String),
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResizeDrag {
+    ExplorerWidth,
+    EditorHeight,
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct UiLayoutRects {
+    pub workspace_body: Rect,
+    pub right_panel: Rect,
     pub explorer: Rect,
     pub main_panel: Rect,
     pub editor_text: Rect,
@@ -511,6 +519,9 @@ pub struct App {
     pub result_viewport_rows: usize,
     pub result_jump_last_row: bool,
     pub layout_rects: UiLayoutRects,
+    pub explorer_width_pct: u16,
+    pub editor_height_pct: u16,
+    pub resize_drag: Option<ResizeDrag>,
     pub mouse_dragging: bool,
     pub mouse_capture: bool,
     pub last_copied: Option<String>,
@@ -593,6 +604,9 @@ impl App {
             result_viewport_rows: 15,
             result_jump_last_row: false,
             layout_rects: UiLayoutRects::default(),
+            explorer_width_pct: 26,
+            editor_height_pct: 46,
+            resize_drag: None,
             mouse_dragging: false,
             mouse_capture: true,
             last_copied: None,
