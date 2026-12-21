@@ -66,6 +66,8 @@ async fn run_event_loop(
         if let Some(info) = app.pending_update.take() {
             let _ = restore_terminal();
             let _ = terminal.show_cursor();
+            // 바이너리 교체 후 Linux의 /proc/self/exe는 " (deleted)"가 붙으므로 교체 전에 경로 확보
+            let restart_exe = std::env::current_exe().ok();
             println!(
                 "Downloading and installing {} ({})...",
                 info.version, info.asset_name
@@ -73,7 +75,7 @@ async fn run_event_loop(
             match rdbclient::updater::download_and_install(&info).await {
                 Ok(ver) => {
                     println!("Updated to {ver}. Restarting...");
-                    exec_restart()?;
+                    exec_restart(restart_exe)?;
                     break;
                 }
                 Err(e) => {
@@ -134,19 +136,56 @@ fn reenter_terminal(mouse_capture: bool) -> Result<()> {
     Ok(())
 }
 
-fn exec_restart() -> Result<()> {
+#[cfg(unix)]
+fn clean_exe_path(path: std::path::PathBuf) -> std::path::PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(stripped) = s.strip_suffix(" (deleted)") {
+        std::path::PathBuf::from(stripped)
+    } else {
+        path
+    }
+}
+
+fn exec_restart(restart_exe: Option<std::path::PathBuf>) -> Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
-        let exe = std::env::current_exe()?;
+        let exe = match restart_exe {
+            Some(p) => p,
+            None => std::env::current_exe()?,
+        };
+        let exe = clean_exe_path(exe);
         let args: Vec<_> = std::env::args_os().skip(1).collect();
-        let err = std::process::Command::new(exe).args(args).exec();
-        return Err(anyhow::anyhow!("Failed to restart updated binary: {err}"));
+        let err = std::process::Command::new(&exe).args(args).exec();
+        return Err(anyhow::anyhow!(
+            "Failed to restart updated binary ({}): {err}",
+            exe.display()
+        ));
     }
     #[cfg(not(unix))]
     {
+        let _ = restart_exe;
         println!("Please restart RDBClient to use the new version.");
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[cfg(unix)]
+    #[test]
+    fn test_clean_exe_path_strips_deleted_suffix() {
+        use super::clean_exe_path;
+        use std::path::PathBuf;
+
+        assert_eq!(
+            clean_exe_path(PathBuf::from("/home/user/.local/bin/rdbclient (deleted)")),
+            PathBuf::from("/home/user/.local/bin/rdbclient")
+        );
+        assert_eq!(
+            clean_exe_path(PathBuf::from("/usr/local/bin/rdbclient")),
+            PathBuf::from("/usr/local/bin/rdbclient")
+        );
     }
 }
 
